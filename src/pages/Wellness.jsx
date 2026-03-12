@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { supabase } from '@/lib/supabaseClient';
 import { useAuth } from '@/lib/AuthContext';
+import { base44 } from '@/api/base44Client';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -260,7 +261,7 @@ const WellnessStats = ({ stats, todayProgress, waterGoal = 8 }) => {
 export default function Wellness() {
   const { user: authUser } = useAuth();
   const queryClient = useQueryClient();
-  const { trackActivity } = useActivityTracker();
+  const activityTracker = useActivityTracker();
   const { playSound } = useNotifications();
 
   const today = new Date().toISOString().split('T')[0];
@@ -668,16 +669,18 @@ export default function Wellness() {
       queryClient.invalidateQueries({ queryKey: ['wellnessEntries'] });
 
       // Track activity
-      trackActivity('wellness_check', 'wellness', {
-        activityData: {
-          emotional_weather: formData.emotional_weather,
-          energy_level: formData.energy_level,
-          water_intake: formData.water_intake,
-          exercise_minutes: formData.exercise_minutes
-        },
-        relatedEntityType: 'WellnessEntry',
-        relatedEntityId: savedEntry.id
-      });
+      if (activityTracker?.trackActivity) {
+        activityTracker.trackActivity('wellness_check', 'wellness', {
+          activityData: {
+            emotional_weather: formData.emotional_weather,
+            energy_level: formData.energy_level,
+            water_intake: formData.water_intake,
+            exercise_minutes: formData.exercise_minutes
+          },
+          relatedEntityType: 'WellnessEntry',
+          relatedEntityId: savedEntry.id
+        });
+      }
 
       // Award points for wellness check-in
       if (isNewEntry && showToast) {
@@ -728,7 +731,7 @@ export default function Wellness() {
       }
       throw error;
     }
-  }, [formData, wellnessEntryForToday, today, wellnessSettings.water_goal, trackActivity, queryClient, user, playSound, toast, setPointsNotification, saveEntryMutation]);
+  }, [formData, wellnessEntryForToday, today, wellnessSettings.water_goal, activityTracker, queryClient, user, playSound, toast, setPointsNotification, saveEntryMutation]);
 
   // Auto-save function (saves without showing toast)
   const autoSave = useCallback(async () => {
