@@ -82,6 +82,7 @@ export const AuthProvider = ({ children }) => {
         provider: 'google',
         options: {
           redirectTo: `${window.location.origin}/SupabaseCallback`,
+          skipBrowserRedirect: false
         },
       });
 
