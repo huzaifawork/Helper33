@@ -19,19 +19,28 @@ export default function Login() {
 
     const handleEmailAuth = async (e) => {
         e.preventDefault();
+        console.log('Form submitted!');
+        console.log('Email:', email);
+        console.log('Password length:', password.length);
+        console.log('Is Login mode:', isLogin);
+        
         setIsLoading(true);
         setError(null);
 
         try {
             if (isLogin) {
-                const { error } = await supabase.auth.signInWithPassword({
+                console.log('Attempting login...');
+                const { error, data } = await supabase.auth.signInWithPassword({
                     email,
                     password,
                 });
+                console.log('Login response:', { error, data });
                 if (error) throw error;
                 // Success - navigate to dashboard
+                toast.success('Login successful!');
                 navigate('/Dashboard');
             } else {
+                console.log('Attempting signup...');
                 const { error, data } = await supabase.auth.signUp({
                     email,
                     password,
@@ -39,12 +48,23 @@ export default function Login() {
                         emailRedirectTo: `${window.location.origin}/SupabaseCallback`,
                     },
                 });
+                console.log('Signup response:', { error, data });
+                console.log('User:', data?.user);
+                console.log('Session:', data?.session);
+                console.log('Error:', error);
+                
                 if (error) throw error;
+                
                 if (data?.user && !data?.session) {
+                    console.log('User created but no session - email confirmation required');
                     toast.success('Registration successful! Please check your email to confirm your account.');
                 } else if (data?.session) {
+                    console.log('User created with session - redirecting to dashboard');
                     toast.success('Account created successfully!');
                     navigate('/Dashboard');
+                } else {
+                    console.log('Unexpected response:', data);
+                    toast.info('Account created. Please check your email.');
                 }
             }
         } catch (err) {

@@ -13,6 +13,23 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAppState();
+    
+    // Listen for auth state changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        setUser(null);
+        setIsAuthenticated(false);
+        setAuthError(null);
+      } else if (event === 'SIGNED_IN' && session) {
+        setUser(session.user);
+        setIsAuthenticated(true);
+        setAuthError(null);
+      }
+    });
+
+    return () => {
+      subscription?.unsubscribe();
+    };
   }, []);
 
   const checkAppState = async () => {
@@ -37,43 +54,57 @@ export const AuthProvider = ({ children }) => {
   const checkUserAuth = async () => {
     try {
       setIsLoadingAuth(true);
-      const { data, error } = await supabase.auth.getUser();
+      const { data, error } = await supabase.auth.getSession();
 
       if (error) {
         throw error;
       }
 
-      if (data?.user) {
-        setUser(data.user);
+      if (data?.session?.user) {
+        setUser(data.session.user);
         setIsAuthenticated(true);
+        setAuthError(null);
       } else {
         setUser(null);
         setIsAuthenticated(false);
-        setAuthError({
-          type: 'auth_required',
-          message: 'Authentication required'
-        });
+        setAuthError(null); // Don't set auth_required error on home page
       }
       setIsLoadingAuth(false);
     } catch (error) {
       console.error('User auth check failed:', error);
       setIsLoadingAuth(false);
       setIsAuthenticated(false);
-      setAuthError({
-        type: 'unknown',
-        message: error.message || 'Failed to check authentication'
-      });
+      setUser(null);
+      setAuthError(null);
     }
   };
 
-  const logout = (shouldRedirect = true) => {
-    setUser(null);
-    setIsAuthenticated(false);
-    supabase.auth.signOut().finally(() => {
+  const logout = async (shouldRedirect = true) => {
+    try {
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError(null);
+      
+      // Clear all Supabase auth data
+      await supabase.auth.signOut({ scope: 'local' });
+      
+      // Clear any cached data
+      localStorage.removeItem('supabase.auth.token');
+      sessionStorage.clear();
+      
       if (shouldRedirect) {
         window.location.href = '/';
       }
-    });
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Force clear even if there's an error
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError(null);
+      if (shouldRedirect) {
+        window.location.href = '/';
+      }
+    }
   };
 
   const loginWithGoogle = async () => {

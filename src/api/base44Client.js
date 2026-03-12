@@ -3,11 +3,13 @@ import { supabase } from '@/lib/supabaseClient';
 export const base44 = {
     auth: {
         me: async () => {
-            const { data } = await supabase.auth.getUser();
-            return data?.user || null;
+            const { data } = await supabase.auth.getSession();
+            return data?.session?.user || null;
         },
         logout: async () => {
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: 'local' });
+            localStorage.clear();
+            sessionStorage.clear();
         },
         redirectToLogin: () => { window.location.href = '/login'; }
     },

@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { createPageUrl } from './utils';
 import { isAppMySite } from './components/hooks/useAppMySite';
 import { base44 } from './api/base44Client';
-import { useQuery } from '@tanstack/react-query';
+import { supabase } from './lib/supabaseClient';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from './components/ui/button';
 import { Badge } from './components/ui/badge';
 import {
@@ -81,6 +82,7 @@ export default function Layout({ children, currentPageName }) {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [isInApp, setIsInApp] = useState(false);
   const location = useLocation();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     setIsInApp(isAppMySite());
@@ -172,9 +174,30 @@ export default function Layout({ children, currentPageName }) {
   ];
 
   const handleLogout = async () => {
-    await UserCache.clearUser();
-    await base44.auth.logout();
-    window.location.href = createPageUrl("Home");
+    try {
+      // Clear user cache
+      await UserCache.clearUser();
+      
+      // Clear React Query cache
+      queryClient.clear();
+      
+      // Clear all Supabase auth data
+      await supabase.auth.signOut({ scope: 'local' });
+      
+      // Clear all storage
+      localStorage.clear();
+      sessionStorage.clear();
+      
+      // Force reload to clear all state
+      window.location.href = createPageUrl("Home");
+    } catch (error) {
+      console.error('Logout error:', error);
+      // Force clear and redirect even if there's an error
+      queryClient.clear();
+      localStorage.clear();
+      sessionStorage.clear();
+      window.location.href = createPageUrl("Home");
+    }
   };
 
   const handleOpenAI = useCallback((message = "", agent = 'personal_assistant') => {
@@ -216,9 +239,40 @@ export default function Layout({ children, currentPageName }) {
   }, [userMenuOpen, featuresDropdownOpen, location.pathname, user, isLoading]);
 
   const getUserAvatar = () => {
-    if (user?.avatar_url) {
-      return <img src={user.avatar_url} alt={user.full_name || 'User avatar'} className="w-full h-full rounded-full object-cover" />;
+    // Check for Google avatar from user_metadata
+    let googleAvatar = user?.user_metadata?.avatar_url || user?.user_metadata?.picture;
+    
+    // If it's a Google avatar, increase the size from s96-c to s200-c for better quality
+    if (googleAvatar && googleAvatar.includes('googleusercontent.com')) {
+      googleAvatar = googleAvatar.replace(/s\d+-c$/, 's200-c');
     }
+    
+    if (googleAvatar) {
+      return (
+        <img 
+          src={googleAvatar} 
+          alt={user.user_metadata?.full_name || user.email || 'User avatar'} 
+          className="w-full h-full rounded-full object-cover"
+          referrerPolicy="no-referrer"
+          crossOrigin="anonymous"
+          onError={(e) => {
+            console.error('Avatar failed to load, using fallback');
+            // Hide the broken image and show fallback
+            e.target.style.display = 'none';
+            // Show the fallback div
+            const fallback = e.target.nextElementSibling;
+            if (fallback) fallback.style.display = 'flex';
+          }}
+        />
+      );
+    }
+    
+    // Check for custom avatar_url
+    if (user?.avatar_url) {
+      return <img src={user.avatar_url} alt={user.full_name || 'User avatar'} className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />;
+    }
+    
+    // Check for profile emoji
     if (user?.profile_emoji) {
       return (
         <div className="w-full h-full rounded-full bg-gradient-to-br from-orange-100 to-red-100 flex items-center justify-center">
@@ -226,16 +280,25 @@ export default function Layout({ children, currentPageName }) {
         </div>
       );
     }
+    
+    // Default fallback with user's initials
+    const initials = getDisplayName().split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
     return (
       <div className="w-full h-full rounded-full bg-gradient-to-br from-orange-400 to-red-400 flex items-center justify-center">
-        <User className="w-5 h-5 text-white" />
+        {initials ? (
+          <span className="text-white font-bold text-sm">{initials}</span>
+        ) : (
+          <User className="w-5 h-5 text-white" />
+        )}
       </div>
     );
   };
 
   const getDisplayName = () => {
     if (!user) return '';
-    return user.preferred_name || user.full_name;
+    // Check Google name from user_metadata
+    const googleName = user.user_metadata?.full_name || user.user_metadata?.name;
+    return user.preferred_name || user.full_name || googleName || user.email?.split('@')[0] || 'User';
   };
 
   return (
